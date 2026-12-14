@@ -2,27 +2,38 @@
 <html lang="hi">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101827"><title>Family Cam Connect</title>
+<meta name="theme-color" content="#0b1020"><title>Family Cam Connect</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
-<main class="wrap">
-  <header><div class="mark">FC</div><div><h1>Family Cam Connect</h1><p>Private • Permission-based • Live video</p></div></header>
-  <section class="notice"><strong>आपकी अनुमति ज़रूरी है</strong><p>कैमरा तभी चालू होगा जब संबंधित व्यक्ति लिंक खोलकर खुद “कैमरा चालू करें” दबाएगा और फोन में Allow करेगा। बिना अनुमति कैमरा नहीं खुलेगा।</p></section>
-  <section class="panel">
-    <label for="room">Room code</label><input id="room" autocomplete="off" placeholder="जैसे FAMILY123">
-    <div class="actions"><button id="create">नया लिंक बनाएँ</button><button id="join" class="secondary">Room से जुड़ें</button></div>
-    <label for="share">परिवार के साथ यह लिंक शेयर करें</label><div class="share"><input id="share" readonly placeholder="लिंक यहाँ दिखेगा"><button id="copy" class="secondary">Copy</button></div>
-    <p id="status" role="status">शुरू करने के लिए नया लिंक बनाएँ या मिला हुआ Room code डालें।</p>
-  </section>
-  <section class="videos">
-    <div class="video"><span>आपका कैमरा</span><video id="local" autoplay playsinline muted></video></div>
-    <div class="video"><span>परिवार का कैमरा</span><video id="remote" autoplay playsinline></video></div>
-  </section>
-  <div class="actions controls"><button id="camera" disabled>कैमरा चालू करें</button><button id="hangup" class="danger" disabled>कॉल बंद करें</button></div>
-  <footer>कैमरा/माइक की अनुमति ब्राउज़र में दिखाई देगी। केवल भरोसेमंद लोगों के साथ लिंक शेयर करें।</footer>
+<main class="shell">
+<header class="top"><div class="brand"><div class="logo">FC</div><div><h1>Family Cam Connect</h1><p>Private family video connection</p></div></div><span class="secure">● Secure session</span></header>
+<section id="adminLogin" class="card auth-card">
+  <div class="eyebrow">ADMIN ACCESS</div><h2>Welcome back</h2><p class="muted">अपने सुरक्षित कंट्रोल पैनल में लॉगिन करें।</p>
+  <label for="email">Email address</label><input id="email" type="email" autocomplete="username" placeholder="you@example.com">
+  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="कम से कम 6 अक्षर">
+  <div class="stack"><button id="login" class="primary">Login to dashboard</button><button id="register" class="quiet">पहली बार? Admin account बनाएँ</button></div>
+  <p id="loginStatus" class="status" role="status">Admin account के लिए Firebase Email/Password sign-in चालू होना चाहिए।</p>
+</section>
+<section id="adminPanel" hidden>
+  <div class="welcome"><div><div class="eyebrow">YOUR CONTROL CENTER</div><h2>Admin Dashboard</h2><p class="muted">लिंक बनाएँ और अपनी कॉल नियंत्रित करें।</p></div><button id="logout" class="quiet small">Logout</button></div>
+  <div class="card create-card"><div class="card-icon">↗</div><div><h3>नया सुरक्षित लिंक</h3><p class="muted">Guest को लिंक भेजें। वह अपनी अनुमति देकर जुड़ सकेगा।</p></div><button id="create" class="primary full">＋ Create guest link</button>
+  <div id="shareArea" hidden><label for="share">आपका Guest Link</label><div class="share"><input id="share" readonly><button id="copy" class="secondary">Copy</button></div><p class="hint">इस लिंक को केवल भरोसेमंद व्यक्ति के साथ शेयर करें।</p></div></div>
+  <div class="video-grid"><div class="video-card"><div class="video-head"><span>YOUR CAMERA</span><i id="localState">OFF</i></div><video id="local" autoplay playsinline muted></video></div><div class="video-card"><div class="video-head"><span>GUEST VIDEO</span><i id="remoteState">WAITING</i></div><video id="remote" autoplay playsinline></video></div></div>
+  <div class="actions"><button id="camera" class="primary" disabled>Start my camera</button><button id="hangup" class="danger" disabled>End session</button></div>
+  <p id="adminStatus" class="status" role="status">पहले नया Guest Link बनाएँ।</p>
+</section>
+<section id="guestPanel" class="card guest-card" hidden>
+  <div class="guest-mark">FC</div><div class="eyebrow">PRIVATE FAMILY CONNECTION</div><h2>आपको वीडियो कॉल में आमंत्रित किया गया है</h2><p class="muted">जुड़ने के लिए नीचे बटन दबाएँ। आपके फोन में कैमरा और माइक्रोफोन की अनुमति माँगी जाएगी।</p>
+  <div class="permission-note"><strong>आपकी अनुमति जरूरी है</strong><p>आपका कैमरा और माइक्रोफोन तभी चालू होंगे जब आप अनुमति देंगे। आप कभी भी कॉल बंद कर सकते हैं।</p></div>
+  <button id="guestJoin" class="primary full">Allow & Join Call</button>
+  <p id="guestStatus" class="status" role="status">कॉल से जुड़ने के लिए तैयार।</p>
+  <div class="guest-video" hidden id="guestVideoArea"><video id="guestLocal" autoplay playsinline muted></video><video id="guestRemote" autoplay playsinline></video><button id="guestHangup" class="danger full">कॉल बंद करें</button></div>
+</section>
+<footer>Family Cam Connect · Permission-based video calling · कोई छिपा कैमरा एक्सेस नहीं</footer>
 </main>
 </body></html>
