@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Family Cam Connect</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<main class="wrap">
+  <header><div class="mark">FC</div><div><h1>Family Cam Connect</h1><p>Private • Permission-based • Live video</p></div></header>
+  <section class="notice"><strong>आपकी अनुमति ज़रूरी है</strong><p>कैमरा तभी चालू होगा जब संबंधित व्यक्ति लिंक खोलकर खुद “कैमरा चालू करें” दबाएगा और फोन में Allow करेगा। बिना अनुमति कैमरा नहीं खुलेगा।</p></section>
+  <section class="panel">
+    <label for="room">Room code</label><input id="room" autocomplete="off" placeholder="जैसे FAMILY123">
+    <div class="actions"><button id="create">नया लिंक बनाएँ</button><button id="join" class="secondary">Room से जुड़ें</button></div>
+    <label for="share">परिवार के साथ यह लिंक शेयर करें</label><div class="share"><input id="share" readonly placeholder="लिंक यहाँ दिखेगा"><button id="copy" class="secondary">Copy</button></div>
+    <p id="status" role="status">शुरू करने के लिए नया लिंक बनाएँ या मिला हुआ Room code डालें।</p>
+  </section>
+  <section class="videos">
+    <div class="video"><span>आपका कैमरा</span><video id="local" autoplay playsinline muted></video></div>
+    <div class="video"><span>परिवार का कैमरा</span><video id="remote" autoplay playsinline></video></div>
+  </section>
+  <div class="actions controls"><button id="camera" disabled>कैमरा चालू करें</button><button id="hangup" class="danger" disabled>कॉल बंद करें</button></div>
+  <footer>कैमरा/माइक की अनुमति ब्राउज़र में दिखाई देगी। केवल भरोसेमंद लोगों के साथ लिंक शेयर करें।</footer>
+</main>
+</body></html>
