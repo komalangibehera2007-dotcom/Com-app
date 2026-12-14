@@ -1,73 +1,23 @@
-/* Configure Firebase Realtime Database in firebaseConfig before use.
-   Each participant must explicitly press the camera button and grant browser permission. */
-const firebaseConfig = {
-  apiKey: "YOUR_FIREBASE_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
-  projectId: "YOUR_PROJECT",
-  appId: "YOUR_FIREBASE_APP_ID"
-};
-const $ = id => document.getElementById(id);
-let db, pc, localStream, roomRef, isCaller = false;
-const rtcConfig = {iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
-function status(msg){$("status").textContent=msg;}
-function initFirebase(){
-  if(firebaseConfig.apiKey.startsWith("YOUR_")) throw new Error("पहले app.js में Firebase की config भरें।");
-  if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-  db=firebase.database();
-}
-function makeCode(){return "FAM"+Math.random().toString(36).slice(2,8).toUpperCase();}
-function setupPeer(){
-  pc=new RTCPeerConnection(rtcConfig);
-  pc.ontrack=e=>{$("remote").srcObject=e.streams[0];status("Live connection जुड़ गया है।");};
-  pc.oniceconnectionstatechange=()=>{if(pc.iceConnectionState==="failed")status("कनेक्शन नहीं बना। दोबारा कोशिश करें।");};
-  pc.onconnectionstatechange=()=>{if(["disconnected","failed","closed"].includes(pc.connectionState))status("कनेक्शन बंद हो गया।");};
-}
-async function enableCamera(){
-  localStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:true});
-  $("local").srcObject=localStream;
-  localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
-}
-async function createRoom(){
-  try{
-    initFirebase(); isCaller=true;
-    const code=makeCode(); $("room").value=code; $("share").value=location.origin+location.pathname+"#"+code;
-    roomRef=db.ref("rooms/"+code);
-    await roomRef.remove(); setupPeer();
-    const offerCandidates=roomRef.child("offerCandidates"), answerCandidates=roomRef.child("answerCandidates");
-    pc.onicecandidate=e=>{if(e.candidate)offerCandidates.push(e.candidate.toJSON());};
-    const offer=await pc.createOffer(); await pc.setLocalDescription(offer);
-    await roomRef.child("offer").set({type:offer.type,sdp:offer.sdp});
-    roomRef.child("answer").on("value",async snap=>{
-      const answer=snap.val();
-      if(answer && !pc.currentRemoteDescription) await pc.setRemoteDescription(new RTCSessionDescription(answer));
-    });
-    answerCandidates.on("child_added",s=>pc.addIceCandidate(new RTCIceCandidate(s.val())));
-    $("camera").disabled=false; $("hangup").disabled=false;
-    status("लिंक बन गया। दूसरे व्यक्ति को लिंक भेजें। दोनों तरफ कैमरा अनुमति देना ज़रूरी है।");
-  }catch(e){status(e.message||"Room नहीं बन पाया।");}
-}
-async function joinRoom(){
-  try{
-    initFirebase(); isCaller=false;
-    const code=$("room").value.trim().toUpperCase(); if(!code)throw new Error("Room code डालें।");
-    roomRef=db.ref("rooms/"+code);
-    const snap=await roomRef.child("offer").get(); if(!snap.exists())throw new Error("यह Room नहीं मिला या लिंक expire हो गया।");
-    setupPeer();
-    const offerCandidates=roomRef.child("offerCandidates"), answerCandidates=roomRef.child("answerCandidates");
-    pc.onicecandidate=e=>{if(e.candidate)answerCandidates.push(e.candidate.toJSON());};
-    offerCandidates.on("child_added",s=>pc.addIceCandidate(new RTCIceCandidate(s.val())));
-    await pc.setRemoteDescription(new RTCSessionDescription(snap.val()));
-    const answer=await pc.createAnswer(); await pc.setLocalDescription(answer);
-    await roomRef.child("answer").set({type:answer.type,sdp:answer.sdp});
-    $("share").value=location.origin+location.pathname+"#"+code;
-    $("camera").disabled=false; $("hangup").disabled=false;
-    status("Room जुड़ गया। अपना कैमरा चालू करने के लिए बटन दबाएँ।");
-  }catch(e){status(e.message||"Room से जुड़ नहीं पाए।");}
-}
-$("create").onclick=createRoom;
-$("join").onclick=joinRoom;
-$("camera").onclick=async()=>{try{if(!pc)throw new Error("पहले Room बनाएँ या जुड़ें।");await enableCamera();$("camera").disabled=true;status("आपका कैमरा चालू है।");}catch(e){status(e.message||"कैमरा चालू नहीं हुआ। HTTPS और camera permission जाँचें।");}};
-$("copy").onclick=async()=>{if(!$("share").value)return;try{await navigator.clipboard.writeText($("share").value);status("लिंक कॉपी हो गया।");}catch(e){$("share").select();status("लिंक चुन लिया है—Copy करें।");}};
-$("hangup").onclick=async()=>{if(localStream)localStream.getTracks().forEach(t=>t.stop());if(pc)pc.close();if(roomRef&&isCaller)await roomRef.remove();$("local").srcObject=null;$("remote").srcObject=null;pc=null;localStream=null;$("camera").disabled=true;$("hangup").disabled=true;status("कॉल बंद कर दी गई।");};
-if(location.hash.length>1){$("room").value=decodeURIComponent(location.hash.slice(1));}
+/* Family Cam Connect
+   Firebase config is added after creating the Firebase web app.
+   Guests must tap Join and grant camera/microphone permission themselves. */
+const firebaseConfig={apiKey:"YOUR_FIREBASE_API_KEY",authDomain:"YOUR_PROJECT.firebaseapp.com",databaseURL:"https://YOUR_PROJECT-default-rtdb.firebaseio.com",projectId:"YOUR_PROJECT",appId:"YOUR_FIREBASE_APP_ID"};
+const $=id=>document.getElementById(id);
+let auth,db,pc=null,stream=null,roomRef=null,role=null,roomCode=null,offerListener=null,answerListener=null,candidateListener=null;
+const rtc={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+function msg(id,s){$(id).textContent=s;}
+function ready(){if(firebaseConfig.apiKey.startsWith("YOUR_"))throw Error("Firebase setup अभी बाकी है। पहले Firebase Web App config जोड़ना होगा।");if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.database();}
+function makeCode(){const b=new Uint8Array(18);crypto.getRandomValues(b);return [...b].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function cleanupPeer(){if(stream)stream.getTracks().forEach(t=>t.stop());if(pc)pc.close();stream=null;pc=null;if(candidateListener&&roomRef){roomRef.child(candidateListener).off();candidateListener=null;}if(answerListener&&roomRef){roomRef.child("answer").off();answerListener=null;}if(offerListener&&roomRef){roomRef.child("offer").off();offerListener=null;}["local","remote","guestLocal","guestRemote"].forEach(id=>{if($(id))$(id).srcObject=null;});}
+async function startMedia(localId){if(!navigator.mediaDevices?.getUserMedia)throw Error("कैमरा के लिए HTTPS वेबसाइट और समर्थित ब्राउज़र जरूरी है।");stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:true});$(localId).srcObject=stream;}
+function makePeer(remoteId){pc=new RTCPeerConnection(rtc);pc.ontrack=e=>{if($(remoteId))$(remoteId).srcObject=e.streams[0];if(role==="admin")$("remoteState").textContent="LIVE";};pc.oniceconnectionstatechange=()=>{if(pc&&["failed","disconnected"].includes(pc.iceConnectionState)){if(role==="admin")msg("adminStatus","कनेक्शन टूट गया।");else msg("guestStatus","कनेक्शन टूट गया।");}};stream.getTracks().forEach(t=>pc.addTrack(t,stream));}
+async function adminCreate(){try{roomCode=makeCode();roomRef=db.ref("rooms/"+roomCode);await roomRef.set({createdAt:firebase.database.ServerValue.TIMESTAMP,createdBy:auth.currentUser.uid,state:"waiting"});$("share").value=location.href.split("#")[0]+"#"+roomCode;$("shareArea").hidden=false;$("camera").disabled=false;$("hangup").disabled=false;msg("adminStatus","लिंक तैयार है। अब इसे Guest को भेजें, फिर अपना कैमरा चालू करें।");}catch(e){msg("adminStatus",e.message);}}
+async function adminCamera(){try{await startMedia("local");$("localState").textContent="ON";makePeer("remote");pc.onicecandidate=e=>{if(e.candidate)roomRef.child("adminCandidates").push(e.candidate.toJSON());};const offer=await pc.createOffer();await pc.setLocalDescription(offer);await roomRef.child("offer").set({type:offer.type,sdp:offer.sdp});candidateListener="guestCandidates";roomRef.child(candidateListener).on("child_added",s=>{if(pc&&s.val())pc.addIceCandidate(new RTCIceCandidate(s.val())).catch(()=>{});});answerListener=s=>{const a=s.val();if(a&&pc&&!pc.currentRemoteDescription)pc.setRemoteDescription(new RTCSessionDescription(a)).catch(e=>msg("adminStatus",e.message));};roomRef.child("answer").on("value",answerListener);msg("adminStatus","आपका कैमरा चालू है। Guest के जुड़ने का इंतज़ार है।");$("camera").disabled=true;}catch(e){msg("adminStatus",e.message||"कैमरा चालू नहीं हुआ।");}}
+async function guestJoin(){try{ready();await auth.signInAnonymously();roomRef=db.ref("rooms/"+roomCode);const snap=await roomRef.get();if(!snap.exists())throw Error("यह लिंक उपलब्ध नहीं है या समाप्त हो चुका है।");msg("guestStatus","कैमरा और माइक्रोफोन की अनुमति दें…");await startMedia("guestLocal");$("guestVideoArea").hidden=false;makePeer("guestRemote");pc.onicecandidate=e=>{if(e.candidate)roomRef.child("guestCandidates").push(e.candidate.toJSON());};candidateListener="adminCandidates";roomRef.child(candidateListener).on("child_added",s=>{if(pc&&s.val())pc.addIceCandidate(new RTCIceCandidate(s.val())).catch(()=>{});});const offerSnap=await roomRef.child("offer").get();if(!offerSnap.exists())throw Error("Admin ने अभी अपना कैमरा शुरू नहीं किया है। कृपया कुछ देर बाद फिर Join करें।");await pc.setRemoteDescription(new RTCSessionDescription(offerSnap.val()));const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await roomRef.child("answer").set({type:answer.type,sdp:answer.sdp});$("guestJoin").disabled=true;msg("guestStatus","कॉल कनेक्ट हो रही है। आप कभी भी कॉल बंद कर सकते हैं।");}catch(e){cleanupPeer();msg("guestStatus",e.message||"कॉल में शामिल नहीं हो पाए।");}}
+async function endCall(){cleanupPeer();if(role==="admin"&&roomRef)await roomRef.remove().catch(()=>{});$("camera").disabled=true;$("hangup").disabled=true;$("guestJoin").disabled=false;if(role==="admin"){ $("localState").textContent="OFF";$("remoteState").textContent="WAITING";msg("adminStatus","कॉल बंद कर दी गई।");}else msg("guestStatus","आप कॉल से बाहर आ गए हैं।");}
+async function login(create){try{ready();const email=$("email").value.trim(),password=$("password").value;if(!email||password.length<6)throw Error("सही Email और कम से कम 6 अक्षर का Password डालें।");if(create)await auth.createUserWithEmailAndPassword(email,password);else await auth.signInWithEmailAndPassword(email,password);}catch(e){msg("loginStatus",e.message);}}
+function showAdmin(){role="admin";$("adminLogin").hidden=true;$("guestPanel").hidden=true;$("adminPanel").hidden=false;}
+function showGuest(){role="guest";$("adminLogin").hidden=true;$("adminPanel").hidden=true;$("guestPanel").hidden=false;}
+$("login").onclick=()=>login(false);$("register").onclick=()=>login(true);$("logout").onclick=()=>auth.signOut();$("create").onclick=adminCreate;$("camera").onclick=adminCamera;$("hangup").onclick=endCall;$("guestJoin").onclick=guestJoin;$("guestHangup").onclick=endCall;
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("share").value);msg("adminStatus","लिंक कॉपी हो गया।");}catch(e){$("share").select();msg("adminStatus","लिंक चुनें और Copy करें।");}};
+(async()=>{roomCode=location.hash.slice(1);if(roomCode){showGuest();return;}try{ready();auth.onAuthStateChanged(user=>{if(user&&!user.isAnonymous)showAdmin();else{$("adminPanel").hidden=true;$("adminLogin").hidden=false;}});}catch(e){msg("loginStatus",e.message);}})();
